@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#090b24">
+<meta name="description" content="Catch falling stars, avoid bombs, and beat your best score in Star Collector.">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icons/icon-192.svg" type="image/svg+xml">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Star Collector">
+<title>Star Collector — Challenge Mode</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#080a20;color:#f7f5ff;font-family:system-ui,Arial,sans-serif;overscroll-behavior:none}
+#app{position:relative;width:100%;height:100%;height:100dvh;overflow:hidden;background:radial-gradient(ellipse at 50% 12%,#30215f 0%,#151638 45%,#07091d 100%);touch-action:none}
+#sky{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+header{position:absolute;z-index:2;top:env(safe-area-inset-top,10px);left:0;right:0;padding:16px;display:flex;justify-content:space-between;align-items:center;pointer-events:none}
+.brand{font-size:13px;letter-spacing:2px;font-weight:800;color:#c4b5fd}.best{font-size:12px;background:#ffffff16;border:1px solid #ffffff25;padding:8px 12px;border-radius:22px}.best b{margin-left:5px}
+.hud{position:absolute;z-index:2;top:76px;left:16px;right:16px;display:flex;justify-content:center;gap:12px;pointer-events:none}
+.stat{width:130px;text-align:center;padding:9px;border-radius:15px;background:#ffffff12;border:1px solid #ffffff20}.stat small{display:block;color:#b9b7ed;font-size:10px;letter-spacing:2px;font-weight:700}.stat strong{font-size:25px;font-variant-numeric:tabular-nums}
+#field{position:absolute;inset:0;z-index:3;overflow:hidden;touch-action:none;pointer-events:none}
+.falling{position:absolute;pointer-events:auto;touch-action:manipulation;width:54px;height:58px;padding:0;border:0;background:transparent;transform:translate(-50%,-50%);font-size:37px;line-height:58px;text-align:center;cursor:pointer}
+.star{filter:drop-shadow(0 0 10px #ffdc66);animation:pulse .8s ease-in-out infinite alternate}
+.bomb{font-size:34px;filter:drop-shadow(0 0 9px #ff5b79);animation:bombPulse .55s ease-in-out infinite alternate}
+@keyframes pulse{to{scale:1.13;filter:drop-shadow(0 0 16px #ffe99a)}}
+@keyframes bombPulse{to{scale:1.09;filter:drop-shadow(0 0 15px #ff365d)}}
+.screen{position:absolute;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;padding:24px;background:#05071970}
+.panel{width:min(100%,360px);padding:30px 24px;text-align:center;border-radius:26px;border:1px solid #c4b5fd55;background:linear-gradient(150deg,#292052,#11142f);box-shadow:0 20px 60px #0009}
+.logo{font-size:52px;margin-bottom:10px}h1{font-size:30px;margin:0 0 10px}.sub{font-size:14px;line-height:1.6;color:#c9c9e6;margin:0 auto 22px}
+.primary{display:block;width:100%;padding:16px;border:0;border-radius:15px;background:linear-gradient(100deg,#ffe27a,#e9a9ff);color:#21133b;font-size:16px;font-weight:900;cursor:pointer;touch-action:manipulation;position:relative;z-index:10}
+.primary:active{transform:scale(.98)}.hint{font-size:11px;color:#a5a7ce;margin-top:16px}
+#gameover{display:none}.result{font-size:44px;font-weight:900;color:#ffe27a;margin:8px}.label{font-size:11px;letter-spacing:2px;color:#b9b7ed}
+#toast{position:absolute;z-index:4;top:150px;left:50%;transform:translateX(-50%);color:#ffe27a;font-weight:900;opacity:0;pointer-events:none;text-shadow:0 0 12px #ffbd36}#toast.show{opacity:1}
+#toast.danger{color:#ff8297;text-shadow:0 0 14px #ff365d}
+footer{position:absolute;z-index:2;bottom:calc(env(safe-area-inset-bottom,0px) + 12px);left:0;right:0;text-align:center;font-size:10px;color:#8589b6;pointer-events:none}
+</style>
+</head>
+<body>
+<div id="app">
+<canvas id="sky"></canvas>
+<header><div class="brand">✦ STAR COLLECTOR</div><div class="best">BEST <b id="best">0</b></div></header>
+<div class="hud"><div class="stat"><small>SCORE</small><strong id="score">0</strong></div><div class="stat"><small>TIME LEFT</small><strong id="time">60</strong></div></div>
+<div id="field"></div><div id="toast">+10 ✦</div>
+<section class="screen" id="start"><div class="panel"><div class="logo">🌟</div><h1>Star Collector</h1><p class="sub">Catch the falling stars. Avoid the bombs! The longer you survive, the faster everything falls.</p><button class="primary" id="startBtn" type="button">START GAME</button><div class="hint">⭐ STAR = +10 POINTS &nbsp; · &nbsp; 💣 BOMB = GAME OVER</div></div></section>
+<section class="screen" id="gameover"><div class="panel"><div class="logo" id="overIcon">🌙</div><h1 id="overTitle">Time's Up!</h1><div class="label">YOUR SCORE</div><div class="result" id="finalScore">0</div><p class="sub" id="message">Nice catching!</p><button class="primary" id="restartBtn" type="button">PLAY AGAIN</button><div class="hint">BEST SCORE SAVED ON THIS DEVICE</div></div></section>
+<footer>⭐ Catch stars · 💣 Avoid bombs</footer>
+<button id="installBtn" type="button" style="display:none;position:absolute;z-index:6;bottom:42px;left:50%;transform:translateX(-50%);border:1px solid #ffffff55;border-radius:24px;padding:10px 16px;background:#211b4d;color:#fff;font-weight:700;white-space:nowrap">⬇ Install App</button>
+</div>
+<script>
+(function(){
+"use strict";
+var field=document.getElementById("field"),scoreNode=document.getElementById("score"),timeNode=document.getElementById("time");
+var bestNode=document.getElementById("best"),startScreen=document.getElementById("start"),overScreen=document.getElementById("gameover");
+var score=0,best=0,timeLeft=60,active=false,items=[],lastFrame=0,lastSpawn=0,raf=0,timer=0,toastTimer=0;
+try{best=Number(localStorage.getItem("starCollectorBest")||0)||0;}catch(e){}
+bestNode.textContent=best;
+var canvas=document.getElementById("sky"),ctx=canvas.getContext("2d"),dots=[];
+function resize(){
+ var w=window.innerWidth,h=window.innerHeight,dpr=Math.min(window.devicePixelRatio||1,1.5);
+ canvas.width=Math.floor(w*dpr);canvas.height=Math.floor(h*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);
+ dots=[];for(var i=0;i<Math.max(35,Math.floor(w*h/9500));i++)dots.push({x:Math.random()*w,y:Math.random()*h,r:Math.random()*1.2+.3,a:.2+Math.random()*.55});
+ ctx.clearRect(0,0,w,h);dots.forEach(function(d){ctx.globalAlpha=d.a;ctx.fillStyle="#e5e7ff";ctx.beginPath();ctx.arc(d.x,d.y,d.r,0,Math.PI*2);ctx.fill();});ctx.globalAlpha=1;
+}
+window.addEventListener("resize",resize);resize();
+if ('serviceWorker' in navigator && location.protocol !== 'file:') { window.addEventListener('load', function(){ navigator.serviceWorker.register('./service-worker.js').catch(function(err){ console.log('Offline setup unavailable:', err); }); }); }
+function hud(){scoreNode.textContent=score;timeNode.textContent=timeLeft;}
+function elapsed(){return 60-timeLeft;}
+function difficulty(){
+ var t=elapsed();
+ return {interval:Math.max(330,820-t*8),speed:80+t*2.15,bombChance:Math.min(.34,.10+t*.004)};
+}
+function removeAll(){items.forEach(function(o){if(o.el.parentNode)o.el.parentNode.removeChild(o.el);});items=[];field.innerHTML="";}
+function spawn(){
+ var d=difficulty(),isBomb=Math.random()<d.bombChance;
+ var el=document.createElement("button");el.type="button";el.className="falling "+(isBomb?"bomb":"star");
+ el.textContent=isBomb?"💣":"★";el.setAttribute("aria-label",isBomb?"Avoid bomb":"Collect star");
+ var w=field.clientWidth||window.innerWidth,x=28+Math.random()*Math.max(1,w-56),y=145;
+ var obj={el:el,x:x,y:y,speed:d.speed*(.82+Math.random()*.48),dead:false,bomb:isBomb};
+ el.style.left=x+"px";el.style.top=y+"px";
+ function hit(e){e.preventDefault();e.stopPropagation();if(obj.bomb){if(!obj.dead&&active){obj.dead=true;finish(true);} }else collect(obj);}
+ el.addEventListener("click",hit);
+ el.addEventListener("pointerup",hit);
+ field.appendChild(el);items.push(obj);
+}
+function collect(obj){
+ if(!active||obj.dead)return;obj.dead=true;score+=10;hud();
+ if(obj.el.parentNode)obj.el.parentNode.removeChild(obj.el);
+ items=items.filter(function(x){return x!==obj;});
+ var toast=document.getElementById("toast");toast.textContent="+10 ✦";toast.classList.remove("danger");toast.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(function(){toast.classList.remove("show");},300);
+}
+function animate(now){
+ if(!active)return;var dt=Math.min((now-lastFrame)/1000,.05);lastFrame=now;
+ var d=difficulty();if(now-lastSpawn>d.interval){spawn();lastSpawn=now;}
+ var height=field.clientHeight||window.innerHeight;
+ for(var i=items.length-1;i>=0;i--){var o=items[i];o.y+=o.speed*dt;o.el.style.top=o.y+"px";if(o.y>height+55){if(o.el.parentNode)o.el.parentNode.removeChild(o.el);items.splice(i,1);}}
+ raf=requestAnimationFrame(animate);
+}
+function startGame(){
+ if(active)return;clearInterval(timer);cancelAnimationFrame(raf);removeAll();
+ score=0;timeLeft=60;active=true;hud();startScreen.style.display="none";overScreen.style.display="none";
+ lastFrame=performance.now();lastSpawn=lastFrame-900;spawn();raf=requestAnimationFrame(animate);
+ timer=setInterval(function(){if(!active)return;timeLeft--;hud();if(timeLeft<=0)finish(false);},1000);
+}
+function finish(hitBomb){
+ if(!active)return;active=false;clearInterval(timer);cancelAnimationFrame(raf);removeAll();
+ var fresh=score>best;if(fresh){best=score;try{localStorage.setItem("starCollectorBest",String(best));}catch(e){}bestNode.textContent=best;}
+ document.getElementById("finalScore").textContent=score;
+ document.getElementById("overIcon").textContent=hitBomb?"💥":"🌙";
+ document.getElementById("overTitle").textContent=hitBomb?"Bomb Tapped!":"Time's Up!";
+ document.getElementById("message").textContent=hitBomb?"You hit a bomb! Avoid the red danger and try again.":(fresh?"✨ New personal best!":"Nice catching! Try to beat your best score.");
+ overScreen.style.display="flex";
+}
+document.getElementById("startBtn").addEventListener("click",startGame);
+document.getElementById("startBtn").addEventListener("pointerup",function(e){e.preventDefault();startGame();});
+document.getElementById("restartBtn").addEventListener("click",startGame);
+document.getElementById("restartBtn").addEventListener("pointerup",function(e){e.preventDefault();startGame();});
+var installPrompt=null,installBtn=document.getElementById("installBtn");
+window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();installPrompt=e;installBtn.style.display="block";});
+installBtn.addEventListener("click",async function(){if(!installPrompt)return;installPrompt.prompt();await installPrompt.userChoice;installPrompt=null;installBtn.style.display="none";});
+window.addEventListener("appinstalled",function(){installBtn.style.display="none";});
+})();
+</script>
+</body>
+</html>
